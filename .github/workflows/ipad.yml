@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -50,3 +50,8 @@ jobs:
             ${{ runner.temp }}/frame/iFrame3-native-armv7.deb
             ${{ runner.temp }}/frame/FrameCheck
           if-no-files-found: error
+
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
