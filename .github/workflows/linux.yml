@@ -6,7 +6,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,11 +29,26 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang lld llvm imagemagick zip
+          sudo apt-get install -y -qq clang lld llvm llvm-dev imagemagick zip cmake uuid-dev libssl-dev libbz2-dev zlib1g-dev libxml2-dev
           clang --version | head -1
-          ls /usr/lib/llvm-*/bin/ld64.lld 2>/dev/null || true
+      - name: Build ld64
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/tpoechtrager/apple-libtapi.git
+          cd apple-libtapi
+          INSTALLPREFIX=$PWD/../cctools ./build.sh
+          ./install.sh
+          cd ..
+          git clone --depth 1 https://github.com/tpoechtrager/cctools-port.git
+          cd cctools-port/cctools
+          LLVMCFG=$(command -v llvm-config || command -v llvm-config-18 || true)
+          echo "llvm-config: $LLVMCFG"
+          ./configure --prefix=$PWD/../../cctools --with-libtapi=$PWD/../../cctools --target=arm-apple-darwin --with-llvm-config=$LLVMCFG
+          make -j$(nproc)
+          make install
+          ls -la ../../cctools/bin | head -40
       - name: Build package
-        run: bash tools/linux-build.sh "$PWD/sdk-source/iPhoneOS10.3.sdk" "$PWD/smb-source" "$PWD/out"
+        run: bash tools/linux-build.sh "$PWD/sdk-source/iPhoneOS10.3.sdk" "$PWD/smb-source" "$PWD/out" "$PWD/cctools/bin"
       - uses: actions/upload-artifact@v4
         with:
           name: frame-linux
