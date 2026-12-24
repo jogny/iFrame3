@@ -1,0 +1,41 @@
+name: Linux ARMv7 build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch SDK
+        uses: actions/checkout@v4
+        with:
+          repository: xybp888/iOS-SDKs
+          ref: 4a48e5409f8ea6ac422c44d91b86fa0f8ae010ff
+          path: sdk-source
+          sparse-checkout: iPhoneOS10.3.sdk
+          persist-credentials: false
+      - name: Fetch libsmb2
+        uses: actions/checkout@v4
+        with:
+          repository: sahlberg/libsmb2
+          ref: b9444620ba7f26ed216a663bf2282a9427e36c36
+          path: smb-source
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm imagemagick zip
+          clang --version | head -1
+          ls /usr/lib/llvm-*/bin/ld64.lld 2>/dev/null || true
+      - name: Build package
+        run: bash tools/linux-build.sh "$PWD/sdk-source/iPhoneOS10.3.sdk" "$PWD/smb-source" "$PWD/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frame-linux
+          path: out/frame-linux.deb
+          if-no-files-found: error
