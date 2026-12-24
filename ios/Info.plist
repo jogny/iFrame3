@@ -15,6 +15,14 @@
   <key>CFBundleExecutable</key><string>IFrame3Native</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>iframe3</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>iframe3</string></array>
+    </dict>
+  </array>
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>MinimumOSVersion</key><string>9.0</string>
