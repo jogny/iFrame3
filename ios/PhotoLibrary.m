@@ -113,7 +113,7 @@ static NSString *exifDate(NSDictionary *props) {
                      [@[@"jpeg", @"jpg", @"png", @"gif"] containsObject:name.pathExtension.lowercaseString]) {
                 NSString *version = [NSString stringWithFormat:@"%llu-%llu-%llu-%@x%@",entry->st.smb2_size,
                     entry->st.smb2_mtime,entry->st.smb2_mtime_nsec,_settings[@"maxPhotoWidth"],_settings[@"maxPhotoHeight"]];
-                @[_deck addObject:@{@"path": child, @"version": version, @"bytes": @(entry->st.smb2_size), @"mtime": @((long long)entry->st.smb2_mtime)}];
+                [_deck addObject:@{@"path": child, @"version": version, @"bytes": @(entry->st.smb2_size), @"mtime": @((long long)entry->st.smb2_mtime)}];
             }
         }
     }
