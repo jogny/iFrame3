@@ -59,13 +59,16 @@ static NSDictionary *settings(void) {
     CADisplayLink *_displayLink;
     FrameSlide *_pending;
     UILabel *_date;
+    NSMutableArray *_history;
+    NSInteger _histIndex;
 }
-/** loadView. Creates the full-screen image view with the launch artwork as its first image. */
+/** loadView. Creates the full-screen image view with the launch artwork and swipe gestures. */
 - (void)loadView {
     _photo = [[UIImageView alloc] initWithFrame:CGRectZero];
     _photo.backgroundColor = UIColor.blackColor;
     _photo.contentMode = UIViewContentModeCenter;
     _photo.image = [UIImage imageNamed:@"FrameMark"];
+    _photo.userInteractionEnabled = YES;
     _date = [[UILabel alloc] initWithFrame:CGRectZero];
     _date.textColor = UIColor.whiteColor;
     _date.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.45];
@@ -75,6 +78,14 @@ static NSDictionary *settings(void) {
     _date.clipsToBounds = YES;
     _date.hidden = YES;
     [_photo addSubview:_date];
+    UISwipeGestureRecognizer *left = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipedLeft:)];
+    left.direction = UISwipeGestureRecognizerDirectionLeft;
+    [_photo addGestureRecognizer:left];
+    UISwipeGestureRecognizer *right = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipedRight:)];
+    right.direction = UISwipeGestureRecognizerDirectionRight;
+    [_photo addGestureRecognizer:right];
+    _history = [NSMutableArray array];
+    _histIndex = -1;
     self.view = _photo;
     _worker = dispatch_queue_create("iframe3.native.photos", DISPATCH_QUEUE_SERIAL);
 }
@@ -103,6 +114,8 @@ static NSDictionary *settings(void) {
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     [_displayLink invalidate]; _displayLink = nil;
     _pending = nil;
+    [_history removeAllObjects];
+    _histIndex = -1;
     if (_worker) dispatch_async(_worker, ^{ self->_library = nil; });
 }
 /** viewDidLayoutSubviews. Centers the date badge near the bottom edge on every rotation. */
@@ -113,7 +126,20 @@ static NSDictionary *settings(void) {
     CGFloat w = _date.frame.size.width + 28.0, h = 38.0;
     _date.frame = CGRectMake(floor((size.width - w) / 2.0), size.height - h - 28.0, w, h);
 }
-/** next. Loads a slide off the main thread and presents it only if the same session is still active. */
+/** presentSlide:. Shows a slide, updates the date badge and starts the display link. */
+- (void)presentSlide:(FrameSlide *)slide {
+    _photo.contentMode = UIViewContentModeScaleAspectFit;
+    _photo.image = slide.image;
+    _date.text = slide.dateText;
+    _date.hidden = slide.dateText.length == 0;
+    [self.view setNeedsLayout];
+    _pending = slide;
+    _ticks = 0;
+    [_displayLink invalidate];
+    _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayed:)];
+    [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+/** next. Loads a new slide off the main thread, appends it to history and presents it. */
 - (void)next {
     if (!_active) return;
     NSUInteger token = _generation;
@@ -126,18 +152,43 @@ static NSDictionary *settings(void) {
                     [self performSelector:@selector(next) withObject:nil afterDelay:1];
                     return;
                 }
-                self->_photo.contentMode = UIViewContentModeScaleAspectFit;
-                self->_photo.image = slide.image;
-                self->_date.text = slide.dateText;
-                self->_date.hidden = slide.dateText.length == 0;
-                [self.view setNeedsLayout];
-                self->_pending = slide;
-                self->_ticks = 0;
-                self->_displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayed:)];
-                [self->_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+                if (self->_histIndex + 1 < (NSInteger)self->_history.count)
+                    [self->_history removeObjectsInRange:NSMakeRange(self->_histIndex + 1, self->_history.count - self->_histIndex - 1)];
+                [self->_history addObject:slide];
+                if (self->_history.count > 200) [self->_history removeObjectAtIndex:0];
+                self->_histIndex = (NSInteger)self->_history.count - 1;
+                [self presentSlide:slide];
             });
         }
     });
+}
+/** swipedLeft:. Advances to the next photo (forward in history or a fresh slide). */
+- (void)swipedLeft:(UISwipeGestureRecognizer *)gesture {
+    if (!_active) return;
+    ++_generation;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(next) object:nil];
+    [_displayLink invalidate]; _displayLink = nil; _pending = nil;
+    if (_histIndex + 1 < (NSInteger)_history.count) {
+        _histIndex++;
+        [self presentSlide:_history[_histIndex]];
+    } else {
+        [self next];
+    }
+}
+/** swipedRight:. Goes back to the previous photo; on the first photo resumes the slideshow. */
+- (void)swipedRight:(UISwipeGestureRecognizer *)gesture {
+    if (!_active) return;
+    ++_generation;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(next) object:nil];
+    [_displayLink invalidate]; _displayLink = nil; _pending = nil;
+    if (_histIndex > 0) {
+        _histIndex--;
+        [self presentSlide:_history[_histIndex]];
+    } else if (_histIndex == 0) {
+        [self presentSlide:_history[0]];
+    } else {
+        [self next];
+    }
 }
 /**
  * displayed:. Waits for two display ticks before caching the image and scheduling the next slide.
