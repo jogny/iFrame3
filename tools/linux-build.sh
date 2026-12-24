@@ -3,8 +3,8 @@ set -euo pipefail
 sdk=$1
 lib=$2
 out=$3
+bindir=${4:-}
 mkdir -p "$out/obj" "$out/stubs"
-# Patch ARMv7 libSystem stub with the missing exports (same workaround as the macOS build).
 awk '{print} /^exports:$/ {
   print "  - archs: [ armv7 ]"
   print "    symbols: [ _memcmp, _memcpy, _memmove, _memset, _strchr, _strcmp, _strncmp ]"
@@ -17,7 +17,11 @@ done
 for m in FrameApp PhotoLibrary PhotoStore; do
   clang -target armv7-apple-ios9.0 -isysroot "$sdk" -Os -fobjc-arc -fblocks -I"$lib/include" -c "ios/$m.m" -o "$out/obj/$m.o"
 done
-clang -target armv7-apple-ios9.0 -isysroot "$sdk" -miphoneos-version-min=9.0 -fuse-ld=lld -L"$out/stubs" \
+mkdir -p "$out/ldbin"
+LD64=$(ls "$bindir"/*-ld64 "$bindir"/*-ld 2>/dev/null | head -1)
+echo "using linker: $LD64"
+ln -sf "$LD64" "$out/ldbin/ld"
+clang -target armv7-apple-ios9.0 -isysroot "$sdk" -miphoneos-version-min=9.0 -B"$out/ldbin" -L"$out/stubs" \
   -o "$out/IFrame3Native" "$out"/obj/*.o \
   -framework UIKit -framework ImageIO -framework QuartzCore -framework Foundation -framework CoreGraphics -lobjc -lSystem
 chmod 755 "$out/IFrame3Native"
