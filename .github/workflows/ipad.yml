@@ -55,3 +55,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo ok
+
+  p13:
+    runs-on: macos-13
+    steps:
+      - run: sw_vers
+
+  p14:
+    runs-on: macos-14
+    steps:
+      - run: sw_vers
+
+  p15:
+    runs-on: macos-15
+    steps:
+      - run: sw_vers
