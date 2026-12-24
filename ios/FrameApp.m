@@ -58,6 +58,7 @@ static NSDictionary *settings(void) {
     BOOL _active;
     CADisplayLink *_displayLink;
     FrameSlide *_pending;
+    UILabel *_date;
 }
 /** loadView. Creates the full-screen image view with the launch artwork as its first image. */
 - (void)loadView {
@@ -65,6 +66,15 @@ static NSDictionary *settings(void) {
     _photo.backgroundColor = UIColor.blackColor;
     _photo.contentMode = UIViewContentModeCenter;
     _photo.image = [UIImage imageNamed:@"FrameMark"];
+    _date = [[UILabel alloc] initWithFrame:CGRectZero];
+    _date.textColor = UIColor.whiteColor;
+    _date.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.45];
+    _date.font = [UIFont systemFontOfSize:22.0];
+    _date.textAlignment = NSTextAlignmentCenter;
+    _date.layer.cornerRadius = 10.0;
+    _date.clipsToBounds = YES;
+    _date.hidden = YES;
+    [_photo addSubview:_date];
     self.view = _photo;
     _worker = dispatch_queue_create("iframe3.native.photos", DISPATCH_QUEUE_SERIAL);
 }
@@ -95,6 +105,14 @@ static NSDictionary *settings(void) {
     _pending = nil;
     if (_worker) dispatch_async(_worker, ^{ self->_library = nil; });
 }
+/** viewDidLayoutSubviews. Centers the date badge near the bottom edge on every rotation. */
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGSize size = self.view.bounds.size;
+    [_date sizeToFit];
+    CGFloat w = _date.frame.size.width + 28.0, h = 38.0;
+    _date.frame = CGRectMake(floor((size.width - w) / 2.0), size.height - h - 28.0, w, h);
+}
 /** next. Loads a slide off the main thread and presents it only if the same session is still active. */
 - (void)next {
     if (!_active) return;
@@ -110,6 +128,9 @@ static NSDictionary *settings(void) {
                 }
                 self->_photo.contentMode = UIViewContentModeScaleAspectFit;
                 self->_photo.image = slide.image;
+                self->_date.text = slide.dateText;
+                self->_date.hidden = slide.dateText.length == 0;
+                [self.view setNeedsLayout];
                 self->_pending = slide;
                 self->_ticks = 0;
                 self->_displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayed:)];
