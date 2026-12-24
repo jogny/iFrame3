@@ -8,6 +8,8 @@
 @property(nonatomic, strong) NSURL *cacheFile;
 /** fromCache. YES when the image was decoded from a saved JPEG. */
 @property(nonatomic) BOOL fromCache;
+/** dateText. Capture date shown under the photo (dd.MM.yyyy), or nil when unknown. */
+@property(nonatomic, copy) NSString *dateText;
 @end
 
 /** PhotoLibrary. Reads the configured share and serves saved frames on a serial background queue. */
