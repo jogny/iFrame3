@@ -5,6 +5,35 @@
 #include <smb2/smb2.h>
 #include <smb2/libsmb2.h>
 
+/** formatDate. Formats a file date as dd.MM.yyyy for the overlay. */
+static NSString *formatDate(NSDate *date) {
+    if (!date) return nil;
+    static NSDateFormatter *formatter;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        formatter = [NSDateFormatter new];
+        formatter.dateFormat = @"dd.MM.yyyy";
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    });
+    return [formatter stringFromDate:date];
+}
+/** exifDate. Extracts the capture date from EXIF/TIFF metadata as dd.MM.yyyy. */
+static NSString *exifDate(NSDictionary *props) {
+    if (![props isKindOfClass:NSDictionary.class]) return nil;
+    NSDictionary *exif = props[(id)kCGImagePropertyExifDictionary];
+    NSString *raw = nil;
+    if ([exif isKindOfClass:NSDictionary.class])
+        raw = exif[(id)kCGImagePropertyExifDateTimeOriginal] ?: exif[(id)kCGImagePropertyExifDateTimeDigitized];
+    if (![raw isKindOfClass:NSString.class]) {
+        NSDictionary *tiff = props[(id)kCGImagePropertyTIFFDictionary];
+        if ([tiff isKindOfClass:NSDictionary.class]) raw = tiff[(id)kCGImagePropertyTIFFDateTime];
+    }
+    if (![raw isKindOfClass:NSString.class] || raw.length < 10) return nil;
+    NSArray *parts = [[raw substringToIndex:10] componentsSeparatedByString:@":"];
+    if (parts.count != 3) return nil;
+    return [NSString stringWithFormat:@"%@.%@.%@", parts[2], parts[1], parts[0]];
+}
+
 @implementation FrameSlide
 @end
 
@@ -84,7 +113,7 @@
                      [@[@"jpeg", @"jpg", @"png", @"gif"] containsObject:name.pathExtension.lowercaseString]) {
                 NSString *version = [NSString stringWithFormat:@"%llu-%llu-%llu-%@x%@",entry->st.smb2_size,
                     entry->st.smb2_mtime,entry->st.smb2_mtime_nsec,_settings[@"maxPhotoWidth"],_settings[@"maxPhotoHeight"]];
-                [_deck addObject:@{@"path": child, @"version": version, @"bytes": @(entry->st.smb2_size)}];
+                @[_deck addObject:@{@"path": child, @"version": version, @"bytes": @(entry->st.smb2_size), @"mtime": @((long long)entry->st.smb2_mtime)}];
             }
         }
     }
@@ -96,7 +125,7 @@
  * @param photo Scanned entry containing the share-relative path and expected byte count.
  * @return A display-sized image, or nil for an incomplete transfer or unreadable image.
  */
-- (UIImage *)download:(NSDictionary *)photo {
+- (UIImage *)download:(NSDictionary *)photo date:(NSString **)dateOut {
     struct smb2fh *handle = smb2_open(_smb, [photo[@"path"] UTF8String], O_RDONLY);
     if (!handle) { [self disconnected]; return nil; }
     NSURL *temp = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
@@ -119,6 +148,7 @@
         CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)temp, NULL);
         if (source) {
             NSDictionary *info = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
+            if (dateOut) *dateOut = exifDate(info);
             double w = [info[(id)kCGImagePropertyPixelWidth] doubleValue], h = [info[(id)kCGImagePropertyPixelHeight] doubleValue];
             if (w > 0 && h > 0) {
                 double longest = MAX(w,h), shortest = MIN(w,h);
@@ -147,6 +177,8 @@
     slide.image = image;
     slide.fromCache = YES;
     slide.cacheFile = file;
+    NSString *saved = [NSString stringWithContentsOfFile:[file.path stringByAppendingString:@".date"] encoding:NSUTF8StringEncoding error:nil];
+    if (saved.length) slide.dateText = [saved stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return slide;
 }
 /**
@@ -193,15 +225,20 @@
     NSURL *file = [_store fileForPath:_lastPath version:photo[@"version"]];
     FrameSlide *existing = [self cached:file];
     if (existing) return existing;
-    UIImage *image = [self download:photo];
+    NSString *captureDate = nil;
+    UIImage *image = [self download:photo date:&captureDate];
     if (!image) return [self offlineSlide];
     FrameSlide *slide = [FrameSlide new];
     slide.image = image;
     slide.cacheFile = file;
+    slide.dateText = captureDate ?: formatDate([NSDate dateWithTimeIntervalSince1970:[photo[@"mtime"] longLongValue]]);
     return slide;
 }
 - (BOOL)saveDisplayed:(FrameSlide *)slide {
     if (slide.fromCache) return YES;
-    return [_store save:UIImageJPEGRepresentation(slide.image, 0.82) to:slide.cacheFile];
+    if (![_store save:UIImageJPEGRepresentation(slide.image, 0.82) to:slide.cacheFile]) return NO;
+    if (slide.dateText.length)
+        [slide.dateText writeToFile:[slide.cacheFile.path stringByAppendingString:@".date"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    return YES;
 }
 @end
