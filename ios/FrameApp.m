@@ -287,7 +287,7 @@ static int parseHHMM(NSString *input) {
     dispatch_queue_t _worker;
     NSTimeInterval _interval;
     NSUInteger _generation, _ticks;
-    BOOL _active;
+    BOOL _active, _hasPresented;
     CADisplayLink *_displayLink;
     FrameSlide *_pending;
     NSMutableArray *_history;
@@ -372,6 +372,7 @@ static int parseHHMM(NSString *input) {
     if (_nightEndMin < 0) _nightEndMin = 360;
     _night = NO;
     _photo.hidden = NO;
+    _hasPresented = NO;
     [_nightTimer invalidate];
     _nightTimer = [NSTimer scheduledTimerWithTimeInterval:5.0 target:self selector:@selector(nightTick:) userInfo:nil repeats:YES];
     _date.hidden = YES; _path.hidden = YES; _counter.hidden = YES;
@@ -467,6 +468,7 @@ static int parseHHMM(NSString *input) {
             } completion:nil];
         }
     }
+    _hasPresented = YES;
     _pending = slide;
     _ticks = 0;
     [_displayLink invalidate];
@@ -491,10 +493,9 @@ static int parseHHMM(NSString *input) {
                 if (self->_histIndex + 1 < (NSInteger)self->_history.count)
                     [self->_history removeObjectsInRange:NSMakeRange(self->_histIndex + 1, self->_history.count - self->_histIndex - 1)];
                 [self->_history addObject:slide];
-                if (self->_history.count > 200) [self->_history removeObjectAtIndex:0];
+                if (self->_history.count > 5) [self->_history removeObjectAtIndex:0];
                 self->_histIndex = (NSInteger)self->_history.count - 1;
-                BOOL first = (self->_pending == nil);
-                [self presentSlide:slide animated:!first];
+                [self presentSlide:slide animated:self->_hasPresented];
             });
         }
     });
