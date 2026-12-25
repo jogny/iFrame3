@@ -41,7 +41,7 @@ jobs:
           cd ..
           git clone --depth 1 https://github.com/swiftlang/swift-corelibs-libdispatch.git
           cd swift-corelibs-libdispatch
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$PWD/../cctools -DBUILD_TESTING=OFF
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$PWD/../cctools -DBUILD_TESTING=OFF -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
           cmake --build build -j$(nproc)
           cmake --install build
           cd ..
