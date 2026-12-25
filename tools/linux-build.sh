@@ -19,7 +19,7 @@ for m in FrameApp PhotoLibrary PhotoStore; do
 done
 export LD_LIBRARY_PATH="$(dirname "$bindir")/lib:$bindir:${LD_LIBRARY_PATH:-}"
 mkdir -p "$out/ldbin"
-LD64=$(ls "$bindir"/*-ld64 "$bindir"/*-ld 2>/dev/null | head -1)
+LD64=$(find "$bindir" -maxdepth 1 -name '*-ld' | head -1)
 echo "using linker: $LD64"
 ln -sf "$LD64" "$out/ldbin/ld"
 clang -target armv7-apple-ios9.0 -isysroot "$sdk" -miphoneos-version-min=9.0 -B"$out/ldbin" -L"$out/stubs" \
