@@ -44,6 +44,9 @@ static NSDictionary *loadSettings(void) {
     if (![d[@"showPath"] isKindOfClass:NSNumber.class]) d[@"showPath"] = @NO;
     if (![d[@"pathSide"] isKindOfClass:NSString.class]) d[@"pathSide"] = @"left";
     if (![d[@"showCounter"] isKindOfClass:NSNumber.class]) d[@"showCounter"] = @NO;
+    if (![d[@"nightEnabled"] isKindOfClass:NSNumber.class]) d[@"nightEnabled"] = @NO;
+    if (![d[@"nightStart"] isKindOfClass:NSString.class]) d[@"nightStart"] = @"00:30";
+    if (![d[@"nightEnd"] isKindOfClass:NSString.class]) d[@"nightEnd"] = @"06:00";
     return [d copy];
 }
 
@@ -78,6 +81,16 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     return YES;
 }
 
+/** parseHHMM. Parses HH:MM into minutes since midnight, or -1 when invalid. */
+static int parseHHMM(NSString *input) {
+    if (![input isKindOfClass:NSString.class]) return -1;
+    NSArray *parts = [[input stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@":"];
+    if (parts.count != 2) return -1;
+    NSInteger h = [parts[0] integerValue], m = [parts[1] integerValue];
+    if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
+    return (int)(h * 60 + m);
+}
+
 /** SettingsController. Launch menu for the share path, overlays, interval and counter. */
 @interface SettingsController : UIViewController <UITextFieldDelegate>
 @property(nonatomic, copy) void (^onStart)(NSDictionary *settings);
@@ -86,6 +99,8 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     UITextField *_pathField;
     UISwitch *_dateSwitch, *_pathSwitch, *_counterSwitch;
     UISegmentedControl *_dateSide, *_pathSide, *_interval;
+    UISwitch *_nightSwitch;
+    UITextField *_nightStart, *_nightEnd;
     UILabel *_error;
 }
 /** rowLabel:y:width:. Creates a white form row label at the given position. */
@@ -168,20 +183,60 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     _interval.selectedSegmentIndex = idx == NSNotFound ? 2 : idx;
     [self.view addSubview:_interval];
 
-    UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(40, y + 62, W - 80, 26)];
+    y += 58;
+    [self.view addSubview:[self rowLabel:@"Выключать экран ночью" y:y width:330]];
+    _nightSwitch = [[UISwitch alloc] initWithFrame:CGRectMake(380, y + 1, 60, 36)];
+    _nightSwitch.on = [cfg[@"nightEnabled"] boolValue];
+    [self.view addSubview:_nightSwitch];
+
+    y += 52;
+    UILabel *fromLabel = [[UILabel alloc] initWithFrame:CGRectMake(40, y, 40, 34)];
+    fromLabel.text = @"с";
+    fromLabel.textColor = [UIColor whiteColor];
+    fromLabel.font = [UIFont systemFontOfSize:21.0];
+    [self.view addSubview:fromLabel];
+    _nightStart = [[UITextField alloc] initWithFrame:CGRectMake(80, y, 100, 36)];
+    _nightStart.backgroundColor = [UIColor whiteColor];
+    _nightStart.textColor = [UIColor blackColor];
+    _nightStart.font = [UIFont systemFontOfSize:21.0];
+    _nightStart.textAlignment = NSTextAlignmentCenter;
+    _nightStart.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+    _nightStart.delegate = self;
+    _nightStart.layer.cornerRadius = 6.0;
+    _nightStart.clipsToBounds = YES;
+    _nightStart.text = cfg[@"nightStart"];
+    [self.view addSubview:_nightStart];
+    UILabel *toLabel = [[UILabel alloc] initWithFrame:CGRectMake(210, y, 50, 34)];
+    toLabel.text = @"до";
+    toLabel.textColor = [UIColor whiteColor];
+    toLabel.font = [UIFont systemFontOfSize:21.0];
+    [self.view addSubview:toLabel];
+    _nightEnd = [[UITextField alloc] initWithFrame:CGRectMake(260, y, 100, 36)];
+    _nightEnd.backgroundColor = [UIColor whiteColor];
+    _nightEnd.textColor = [UIColor blackColor];
+    _nightEnd.font = [UIFont systemFontOfSize:21.0];
+    _nightEnd.textAlignment = NSTextAlignmentCenter;
+    _nightEnd.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+    _nightEnd.delegate = self;
+    _nightEnd.layer.cornerRadius = 6.0;
+    _nightEnd.clipsToBounds = YES;
+    _nightEnd.text = cfg[@"nightEnd"];
+    [self.view addSubview:_nightEnd];
+
+    UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(40, y + 56, W - 80, 26)];
     hint.text = @"Свайп влево — следующее фото, вправо — предыдущее.";
     hint.textColor = [UIColor grayColor];
     hint.font = [UIFont systemFontOfSize:16.0];
     [self.view addSubview:hint];
 
-    _error = [[UILabel alloc] initWithFrame:CGRectMake(40, y + 100, W - 80, 54)];
+    _error = [[UILabel alloc] initWithFrame:CGRectMake(40, y + 90, W - 80, 54)];
     _error.textColor = [UIColor colorWithRed:1.0 green:0.35 blue:0.35 alpha:1.0];
     _error.font = [UIFont systemFontOfSize:17.0];
     _error.numberOfLines = 2;
     [self.view addSubview:_error];
 
     UIButton *start = [UIButton buttonWithType:UIButtonTypeSystem];
-    start.frame = CGRectMake((W - 360) / 2.0, y + 180, 360, 58);
+    start.frame = CGRectMake((W - 360) / 2.0, y + 165, 360, 58);
     start.backgroundColor = [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
     [start setTitle:@"Запустить рамку" forState:UIControlStateNormal];
     [start setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
@@ -207,6 +262,11 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     static const NSInteger secs[5] = {3, 5, 10, 15, 30};
     NSInteger si = MAX(0, MIN(4, (NSInteger)_interval.selectedSegmentIndex));
     d[@"slideshowIntervalSeconds"] = @(secs[si]);
+    int ns = parseHHMM(_nightStart.text), ne = parseHHMM(_nightEnd.text);
+    if (ns < 0 || ne < 0) { _error.text = @"Время укажите как ЧЧ:ММ, например 00:30 и 06:00"; return; }
+    d[@"nightEnabled"] = @(_nightSwitch.isOn);
+    d[@"nightStart"] = [NSString stringWithFormat:@"%02d:%02d", ns / 60, ns % 60];
+    d[@"nightEnd"] = [NSString stringWithFormat:@"%02d:%02d", ne / 60, ne % 60];
     if (!saveSettings(d)) { _error.text = @"Не удалось сохранить настройки"; return; }
     _error.text = @"";
     if (self.onStart) self.onStart(d);
@@ -234,6 +294,10 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     NSInteger _histIndex;
     NSMutableSet *_shown;
     BOOL _showDate, _showPath, _showCounter, _dateLeft, _pathLeft;
+    BOOL _night, _nightEnabled;
+    int _nightStartMin, _nightEndMin;
+    CGFloat _savedBrightness;
+    NSTimer *_nightTimer;
 }
 /** loadView. Builds the photo view, overlay labels and swipe recognizers. */
 - (void)loadView {
@@ -261,7 +325,7 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     _path = [[UILabel alloc] initWithFrame:CGRectZero];
     _path.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
     _path.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.35];
-    _path.font = [UIFont systemFontOfSize:10.0];
+    _path.font = [UIFont systemFontOfSize:7.0];
     _path.lineBreakMode = NSLineBreakByTruncatingMiddle;
     _path.hidden = YES;
     [_root addSubview:_path];
@@ -269,7 +333,7 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     _counter = [[UILabel alloc] initWithFrame:CGRectZero];
     _counter.textColor = UIColor.whiteColor;
     _counter.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.35];
-    _counter.font = [UIFont systemFontOfSize:15.0];
+    _counter.font = [UIFont systemFontOfSize:7.0];
     _counter.textAlignment = NSTextAlignmentCenter;
     _counter.layer.cornerRadius = 8.0;
     _counter.clipsToBounds = YES;
@@ -301,6 +365,15 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     _showPath = [config[@"showPath"] boolValue];
     _pathLeft = [config[@"pathSide"] isEqualToString:@"left"];
     _showCounter = [config[@"showCounter"] boolValue];
+    _nightEnabled = [config[@"nightEnabled"] boolValue];
+    _nightStartMin = parseHHMM(config[@"nightStart"]);
+    _nightEndMin = parseHHMM(config[@"nightEnd"]);
+    if (_nightStartMin < 0) _nightStartMin = 30;
+    if (_nightEndMin < 0) _nightEndMin = 360;
+    _night = NO;
+    _photo.hidden = NO;
+    [_nightTimer invalidate];
+    _nightTimer = [NSTimer scheduledTimerWithTimeInterval:5.0 target:self selector:@selector(nightTick:) userInfo:nil repeats:YES];
     _date.hidden = YES; _path.hidden = YES; _counter.hidden = YES;
     [_history removeAllObjects];
     _histIndex = -1;
@@ -310,10 +383,14 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
         NSURL *cache = [base URLByAppendingPathComponent:@"iFrame3Native/Photos" isDirectory:YES];
         self->_library = [[PhotoLibrary alloc] initWithSettings:cfg cacheDirectory:cache];
     });
+    [self updateNight];
     [self next];
 }
 - (void)stop {
     _active = NO;
+    [_nightTimer invalidate]; _nightTimer = nil;
+    if (_night) { UIScreen.mainScreen.brightness = _savedBrightness > 0.01 ? _savedBrightness : 1.0; _night = NO; }
+    _photo.hidden = NO;
     ++_generation;
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     [_displayLink invalidate]; _displayLink = nil;
@@ -338,14 +415,15 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     if (!_path.hidden) {
         [_path sizeToFit];
         CGFloat maxW = W - 24.0;
-        CGFloat w = MIN(_path.frame.size.width + 16.0, maxW), h = 20.0;
+        CGFloat w = MIN(_path.frame.size.width + 12.0, maxW), h = 15.0;
         CGFloat x = _pathLeft ? 12.0 : (W - w - 12.0);
         _path.frame = CGRectMake(floor(x), 10.0, w, h);
     }
     if (!_counter.hidden) {
         [_counter sizeToFit];
-        CGFloat w = _counter.frame.size.width + 24.0, h = 30.0;
-        _counter.frame = CGRectMake(floor((W - w) / 2.0), 36.0, w, h);
+        CGFloat w = _counter.frame.size.width + 12.0, h = 15.0;
+        CGFloat x = _pathLeft ? (W - w - 12.0) : 12.0;
+        _counter.frame = CGRectMake(floor(x), 10.0, w, h);
     }
 }
 /** presentSlide:animated:. Shows a slide with a random transition and refreshes overlays. */
@@ -355,7 +433,7 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     _path.text = slide.filePath;
     _path.hidden = !(_showPath && slide.filePath.length);
     if (slide.filePath.length) [_shown addObject:slide.filePath];
-    _counter.text = [NSString stringWithFormat:@"Показано: %lu", (unsigned long)_shown.count];
+    _counter.text = [NSString stringWithFormat:@"%lu", (unsigned long)_shown.count];
     _counter.hidden = !_showCounter;
     [self.view setNeedsLayout];
 
@@ -398,12 +476,14 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
 /** next. Loads a new slide off the main thread, appends it to history and presents it. */
 - (void)next {
     if (!_active) return;
+    if (_night) { [self performSelector:@selector(next) withObject:nil afterDelay:30]; return; }
     NSUInteger token = _generation;
     dispatch_async(_worker, ^{
         @autoreleasepool {
             FrameSlide *slide = [self->_library nextSlide];
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!self->_active || self->_generation != token) return;
+                if (self->_night) return;
                 if (!slide.image) {
                     [self performSelector:@selector(next) withObject:nil afterDelay:1];
                     return;
@@ -421,7 +501,7 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
 }
 /** swipedLeft:. Advances to the next photo (forward in history or a fresh slide). */
 - (void)swipedLeft:(UISwipeGestureRecognizer *)gesture {
-    if (!_active) return;
+    if (!_active || _night) return;
     ++_generation;
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(next) object:nil];
     [_displayLink invalidate]; _displayLink = nil; _pending = nil;
@@ -434,7 +514,7 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
 }
 /** swipedRight:. Goes back to the previous photo; on the first photo resumes the slideshow. */
 - (void)swipedRight:(UISwipeGestureRecognizer *)gesture {
-    if (!_active) return;
+    if (!_active || _night) return;
     ++_generation;
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(next) object:nil];
     [_displayLink invalidate]; _displayLink = nil; _pending = nil;
@@ -444,6 +524,37 @@ static BOOL parseUNC(NSString *input, NSMutableDictionary *out) {
     } else if (_histIndex == 0) {
         [self presentSlide:_history[0] animated:YES];
     } else {
+        [self next];
+    }
+}
+/** isNightNow. Returns YES when the current clock time falls inside the night window. */
+- (BOOL)isNightNow {
+    if (!_nightEnabled || _nightStartMin == _nightEndMin) return NO;
+    NSDateComponents *c = [[NSCalendar currentCalendar] components:(NSCalendarUnitHour | NSCalendarUnitMinute) fromDate:[NSDate date]];
+    int now = (int)(c.hour * 60 + c.minute);
+    if (_nightStartMin < _nightEndMin) return now >= _nightStartMin && now < _nightEndMin;
+    return now >= _nightStartMin || now < _nightEndMin;
+}
+- (void)nightTick:(NSTimer *)timer { [self updateNight]; }
+/** updateNight. Blanks the screen and dims the backlight during the night window, then resumes. */
+- (void)updateNight {
+    if (!_active) return;
+    BOOL should = [self isNightNow];
+    if (should == _night) return;
+    if (should) {
+        _night = YES;
+        ++_generation;
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(next) object:nil];
+        [_displayLink invalidate]; _displayLink = nil; _pending = nil;
+        _photo.hidden = YES; _date.hidden = YES; _path.hidden = YES; _counter.hidden = YES;
+        _savedBrightness = UIScreen.mainScreen.brightness;
+        UIScreen.mainScreen.brightness = 0.0;
+        record(@"night mode on");
+    } else {
+        _night = NO;
+        UIScreen.mainScreen.brightness = _savedBrightness > 0.01 ? _savedBrightness : 1.0;
+        _photo.hidden = NO;
+        record(@"night mode off");
         [self next];
     }
 }
