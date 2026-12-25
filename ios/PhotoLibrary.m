@@ -179,6 +179,8 @@ static NSString *exifDate(NSDictionary *props) {
     slide.cacheFile = file;
     NSString *saved = [NSString stringWithContentsOfFile:[file.path stringByAppendingString:@".date"] encoding:NSUTF8StringEncoding error:nil];
     if (saved.length) slide.dateText = [saved stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *savedPath = [NSString stringWithContentsOfFile:[file.path stringByAppendingString:@".path"] encoding:NSUTF8StringEncoding error:nil];
+    if (savedPath.length) slide.filePath = [savedPath stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return slide;
 }
 /**
@@ -232,6 +234,7 @@ static NSString *exifDate(NSDictionary *props) {
     slide.image = image;
     slide.cacheFile = file;
     slide.dateText = captureDate ?: formatDate([NSDate dateWithTimeIntervalSince1970:[photo[@"mtime"] longLongValue]]);
+    slide.filePath = photo[@"path"];
     return slide;
 }
 - (BOOL)saveDisplayed:(FrameSlide *)slide {
@@ -239,6 +242,8 @@ static NSString *exifDate(NSDictionary *props) {
     if (![_store save:UIImageJPEGRepresentation(slide.image, 0.82) to:slide.cacheFile]) return NO;
     if (slide.dateText.length)
         [slide.dateText writeToFile:[slide.cacheFile.path stringByAppendingString:@".date"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    if (slide.filePath.length)
+        [slide.filePath writeToFile:[slide.cacheFile.path stringByAppendingString:@".path"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     return YES;
 }
 @end
