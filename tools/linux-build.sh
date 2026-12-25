@@ -17,6 +17,7 @@ done
 for m in FrameApp PhotoLibrary PhotoStore; do
   clang -target armv7-apple-ios9.0 -isysroot "$sdk" -Os -fobjc-arc -fblocks -I"$lib/include" -c "ios/$m.m" -o "$out/obj/$m.o"
 done
+export LD_LIBRARY_PATH="$(dirname "$bindir")/lib:$bindir:${LD_LIBRARY_PATH:-}"
 mkdir -p "$out/ldbin"
 LD64=$(ls "$bindir"/*-ld64 "$bindir"/*-ld 2>/dev/null | head -1)
 echo "using linker: $LD64"
