@@ -10,6 +10,8 @@
 @property(nonatomic) BOOL fromCache;
 /** dateText. Capture date shown under the photo (dd.MM.yyyy), or nil when unknown. */
 @property(nonatomic, copy) NSString *dateText;
+/** filePath. Share-relative path of the photo (folder/name), or nil when unknown. */
+@property(nonatomic, copy) NSString *filePath;
 @end
 
 /** PhotoLibrary. Reads the configured share and serves saved frames on a serial background queue. */
