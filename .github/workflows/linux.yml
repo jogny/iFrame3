@@ -49,7 +49,7 @@ jobs:
           cd cctools-port/cctools
           LLVMCFG=$(command -v llvm-config || command -v llvm-config-18 || true)
           echo "llvm-config: $LLVMCFG"
-          ./configure --prefix=$PWD/../../cctools --with-libtapi=$PWD/../../cctools --target=arm-apple-darwin --with-llvm-config=$LLVMCFG
+          LDFLAGS="-L$PWD/../../cctools/lib" CPPFLAGS="-I$PWD/../../cctools/include" ./configure --prefix=$PWD/../../cctools --with-libtapi=$PWD/../../cctools --target=arm-apple-darwin --with-llvm-config=$LLVMCFG
           make -j$(nproc)
           make install
           ls -la ../../cctools/bin | head -40
