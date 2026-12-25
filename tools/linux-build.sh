@@ -43,6 +43,6 @@ done
 cp "$out/IFrame3Native" "$app/IFrame3Native"
 mkdir -p "$out/debian/Applications" "$out/debian/DEBIAN"
 cp -R "$app" "$out/debian/Applications/"
-sed "s/^Version: .*/Version: 0.2-1/" ios/control > "$out/debian/DEBIAN/control"
+sed "s/^Version: .*/Version: 0.3-1/" ios/control > "$out/debian/DEBIAN/control"
 dpkg-deb --root-owner-group -Zgzip --build "$out/debian" "$out/frame-linux.deb"
 ls -la "$out/frame-linux.deb"
